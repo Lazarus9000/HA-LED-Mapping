@@ -24,7 +24,8 @@ stars = 35               #twinkling background stars
 secondsBetween = (2.0, 6.0)      #pause between shooting stars, random within this range
 burstChance = 0.2        #chance that a shower of several shooting stars comes instead of one
 sky = (40, 8, 2)         #night sky color (blue, green, red, as OpenCV wants it)
-starColor = (255, 230, 200)
+starColor = (150, 220, 255)      #warm yellow-white
+starSize = 4                     #radius of the twinkling stars in pixels
 cometColor = (255, 245, 230)
 sparkColors = [(255, 220, 160), (180, 220, 255), (120, 200, 255), (255, 255, 255)]
 
@@ -40,7 +41,7 @@ class Star:
     def draw(self, image, t):
         twinkle = 0.55 + 0.45 * math.sin(t * self.speed * 2 * math.pi + self.phase)
         level = self.level * twinkle
-        cv2.circle(image, (self.x, self.y), 3, tuple(int(c * level) for c in starColor), -1)
+        cv2.circle(image, (self.x, self.y), starSize, tuple(int(c * level) for c in starColor), -1)
 
 
 class Comet:
