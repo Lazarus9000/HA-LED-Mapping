@@ -8,6 +8,11 @@ This repository contains the **LED 2D Mapping** Home Assistant add-on with an in
 3. Push this repository to GitHub.
 4. In Home Assistant, go to **Settings > Add-ons > Add-on Store > Menu (top right) > Repositories** and add your GitHub repository URL.
 
+## Effect settings
+Pick an effect in the web UI and its settings show up under **Effect Settings**: the plain values written at the top of the effect script, before its functions, classes and loops (numbers, text, on/off, colors and lists of colors). The comment on the line becomes the description. Names in CAPITALS are left out.
+
+Saved values are kept in `/data/effect_settings.json` and used every time the effect starts, also from Home Assistant. They are written into a copy of the script at start; the script itself is not changed. Saving while the effect runs restarts it. **Back to Defaults** forgets the saved values.
+
 ## Home Assistant light entity
 When the **Mosquitto broker** add-on and the **MQTT** integration are installed, the add-on shows up in Home Assistant as a device called **LED 2D Mapping** with one light entity (`light.led_2d_mapping`). No YAML is needed: the add-on gets the broker login from Home Assistant and announces itself with MQTT discovery. If Mosquitto is installed after this add-on, restart this add-on.
 

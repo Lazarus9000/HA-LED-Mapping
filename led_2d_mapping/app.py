@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, PlainTex
 from fastapi.templating import Jinja2Templates
 
 from ha_mqtt import HomeAssistantLight
+from effect_settings import SettingsStore, apply_settings, check_value, find_settings
 
 APP_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
@@ -29,6 +30,21 @@ OPTIONS_JSON = DATA_DIR / "options.json"
 LIGHT_JSON = DATA_DIR / "ha_light.json"
 # Brightness the running effect reads (see wledMapper.py), so it changes without a restart
 BRIGHTNESS_FILE = DATA_DIR / "brightness"
+# Settings changed in the web page, per effect
+SETTINGS_JSON = DATA_DIR / "effect_settings.json"
+# The running effect with those settings written in
+RUN_SCRIPT = DATA_DIR / "running_effect.py"
+settings_store = SettingsStore(SETTINGS_JSON)
+
+# Runs a copy of an effect as if it were the effect itself: same name in error messages,
+# same __file__, and the effects folder (the working directory) to import from
+RUNNER = """import sys
+path, copy = sys.argv[1], sys.argv[2]
+sys.argv = [path] + sys.argv[3:]
+with open(copy, encoding="utf-8") as f:
+    code = compile(f.read(), path, "exec")
+exec(code, {"__name__": "__main__", "__file__": path, "__builtins__": __builtins__})
+"""
 
 # Python files in the effects folder that are helpers, not effects
 NOT_EFFECTS = {"__init__.py", "wledMapper.py"}
@@ -151,9 +167,17 @@ def start_effect_now(effect: str) -> str | None:
             write_brightness(get_brightness())
 
         effect_output.clear()
+        script = EFFECTS_DIR / effect
+        command = [sys.executable, str(script)]
+        values = settings_store.saved(effect, find_settings(script))
+        if values:
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            RUN_SCRIPT.write_text(apply_settings(script.read_text(encoding="utf-8"), values), encoding="utf-8")
+            command = [sys.executable, "-c", RUNNER, str(script), str(RUN_SCRIPT)]
+            effect_output.append("Using saved settings: " + ", ".join(f"{k} = {v!r}" for k, v in values.items()))
         # Run in the effects folder, so effects find their pictures and wledMapper.py
         active_process = subprocess.Popen(
-            [sys.executable, str(EFFECTS_DIR / effect)], cwd=str(EFFECTS_DIR), env=env,
+            command, cwd=str(EFFECTS_DIR), env=env,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
         active_effect_name = effect
         threading.Thread(target=_collect_output, args=(active_process, effect), daemon=True).start()
@@ -329,3 +353,51 @@ async def start_effect(effect: str = Form(...)):
 async def stop_effect():
     await run_in_threadpool(stop_effect_now)
     return JSONResponse({"status": "stopped"})
+
+
+def restart_if_running(effect: str) -> bool:
+    with effect_lock:
+        if effect_state()["running"] and active_effect_name == effect:
+            return start_effect_now(effect) is None
+    return False
+
+
+def effect_settings_view(effect: str) -> list[dict]:
+    settings = find_settings(EFFECTS_DIR / effect)
+    values = settings_store.saved(effect, settings)
+    return [{**s, "value": values.get(s["name"], s["default"]), "changed": s["name"] in values}
+            for s in settings]
+
+
+@app.get("/api/effect/settings")
+async def get_effect_settings(effect: str):
+    if effect not in get_available_effects():
+        return JSONResponse({"error": f"Effect {effect} not found"}, status_code=404)
+    return JSONResponse({"effect": effect, "settings": effect_settings_view(effect)})
+
+
+@app.post("/api/effect/settings")
+async def save_effect_settings(request: Request):
+    body = await request.json()
+    effect = body.get("effect")
+    if effect not in get_available_effects():
+        return JSONResponse({"error": f"Effect {effect} not found"}, status_code=404)
+    given = body.get("values") or {}
+    values, errors = {}, []
+    for setting in find_settings(EFFECTS_DIR / effect):
+        if setting["name"] not in given:
+            continue
+        try:
+            value = check_value(setting["kind"], setting["default"], given[setting["name"]])
+        except ValueError as error:
+            errors.append(f"{setting['name']} {error}")
+            continue
+        # Only what differs from the script is kept, so later changes to the script still count
+        if value != setting["default"]:
+            values[setting["name"]] = value
+    if errors:
+        return JSONResponse({"error": "; ".join(errors)}, status_code=400)
+    settings_store.save(effect, values)
+    # A running effect only reads its settings when it starts
+    restarted = await run_in_threadpool(restart_if_running, effect)
+    return JSONResponse({"status": "saved", "restarted": restarted, "settings": effect_settings_view(effect)})

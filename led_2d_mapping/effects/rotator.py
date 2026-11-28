@@ -6,6 +6,11 @@ from wledMapper import Mapper, preview, arguments
 #Rotates a picture slowly across the LEDs
 #Run it by hand with a picture of your own, e.g. "python rotator.py image2.jpg"
 
+#Change these to taste
+imagepath = "gradient.jpg"     #picture in the effects folder
+degreesPerSecond = 3     #how fast the picture turns
+framesPerSecond = 25     #how often the LEDs are updated. More is smoother but costs more computer power
+
 #https://stackoverflow.com/a/32929315
 def rotate(image, angle, center = None, scale = 1.0):
     (h, w) = image.shape[:2]
@@ -18,10 +23,6 @@ def rotate(image, angle, center = None, scale = 1.0):
     rotated = cv2.warpAffine(image, M, (w, h))
 
     return rotated
-
-imagepath = "gradient.jpg"
-degreesPerSecond = 3     #how fast the picture turns
-framesPerSecond = 25     #how often the LEDs are updated. More is smoother but costs more computer power
 
 #Read image path from args
 #(the --preview switch is handled by wledMapper and is not counted here)
