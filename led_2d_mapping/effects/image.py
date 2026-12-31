@@ -1,6 +1,8 @@
 import time
 import cv2
 import numpy as np
+#Use one CPU core for OpenCV, it is plenty for the LEDs
+cv2.setNumThreads(1)
 from wledMapper import Mapper, preview, arguments
 
 #Shows a picture on the LEDs until the effect is stopped

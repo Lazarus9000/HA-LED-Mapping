@@ -1,6 +1,8 @@
 import time
 import cv2
 import numpy as np
+#Use one CPU core for OpenCV, it is plenty for the LEDs
+cv2.setNumThreads(1)
 from wledMapper import Mapper, preview
 
 #Fire made from moving Perlin noise
@@ -84,11 +86,11 @@ def update(frame):
     wled.image(image, 100)
 
 
-frame = 0.0
-nextFrame = time.perf_counter()
+start = time.perf_counter()
+nextFrame = start
 while True:
-    update(frame)
-    frame += 0.1
+    #The fire moves with the clock, so it has the same speed on a fast and a slow computer
+    update((time.perf_counter() - start) * 2)
 
     #Wait until it is time for the next picture
     nextFrame = nextFrame + 1 / framesPerSecond
