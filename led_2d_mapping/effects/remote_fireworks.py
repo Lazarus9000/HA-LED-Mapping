@@ -14,6 +14,8 @@ from wledMapper import Mapper, preview, listen
 #  dim (down)    a rainbow ring: a perfect ring in all colors around a white core
 #  O (off)       a finale: five bursts in quick succession all over the bush
 #Press as often as you like, the bursts are added on top of each other.
+#When nobody has pressed for two minutes, fireworks go off on their own now and then,
+#until the next press.
 #The remote is read straight from Zigbee2MQTT, without going through Home Assistant,
 #and a press is drawn the moment it arrives, so the LEDs answer within a few hundredths
 #of a second
@@ -34,7 +36,8 @@ burstSpeed = 125         #how fast the sparks fly out, in pixels per second
 gravity = 45             #how fast the sparks fall, in pixels per second per second
 trailSeconds = 0.10      #how long the sparks leave a trail
 sparkSize = 2.5          #how big a spark looks
-demoSeconds = 0          #fire a random burst after this many seconds without a press, 0 = never
+idleSeconds = 120        #after this many seconds without a press, fireworks go off on their own, 0 = never
+idleGap = (4.0, 10.0)    #seconds between those fireworks, random within this range
 
 #The picture is SIZE x SIZE, all the detail the LEDs can show
 SIZE = 200
@@ -168,6 +171,7 @@ canvas = np.zeros((SIZE, SIZE, 3), np.float32)
 pause = 1 / framesPerSecond
 last = time.monotonic()
 lastPress = last
+nextIdle = 0
 nextFrame = last
 pressed = []
 while True:
@@ -183,10 +187,12 @@ while True:
     for kind in pressed:
         burst(kind)
         lastPress = now
+        nextIdle = 0
     pressed.clear()
-    if demoSeconds and now - lastPress > demoSeconds:
-        burst(random.choice(list(BUTTONS.values())))
-        lastPress = now
+    #Nobody has pressed for a while: fire one now and then, the finale only seldom
+    if idleSeconds and now - lastPress > idleSeconds and now >= nextIdle:
+        burst(random.choices(["peony", "willow", "ring", "finale"], [4, 3, 3, 1])[0])
+        nextIdle = now + random.uniform(*idleGap)
     for item in [w for w in waiting if w[0] <= now]:
         waiting.remove(item)
         burst(item[1], item[2], item[3])
