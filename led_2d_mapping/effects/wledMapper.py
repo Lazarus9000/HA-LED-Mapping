@@ -81,6 +81,46 @@ class _MasterBrightness:
 masterBrightness = _MasterBrightness(os.environ.get("LED_BRIGHTNESS_FILE"))
 
 
+#Listen to an MQTT topic, for effects that react to buttons and sensors.
+#onMessage(text) is called from a background thread for every new message on the topic.
+#The broker is the one the add-on uses (Mosquitto, found through the Supervisor), or the
+#one in the MQTT_HOST variable when run on a laptop. Returns False when there is no broker
+def listen(topic, onMessage):
+    folder = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if folder not in sys.path:
+        sys.path.append(folder)
+    try:
+        import paho.mqtt.client as mqtt
+        from ha_mqtt import broker_settings
+    except ImportError as error:
+        print("MQTT: cannot listen to %s (%s)" % (topic, error), flush=True)
+        return False
+    settings = broker_settings()
+    if settings is None:
+        return False
+
+    def connected(client, userdata, flags, reason_code, properties):
+        #also runs after a reconnect, so the subscription comes back with it
+        print("MQTT: listening to " + topic, flush=True)
+        client.subscribe(topic)
+
+    def message(client, userdata, msg):
+        #a retained message is an old one kept by the broker, not a new press
+        if not msg.retain:
+            onMessage(msg.payload.decode("utf-8", "replace"))
+
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    if settings["username"]:
+        client.username_pw_set(settings["username"], settings["password"])
+    if settings["ssl"]:
+        client.tls_set()
+    client.on_connect = connected
+    client.on_message = message
+    client.reconnect_delay_set(min_delay=1, max_delay=30)
+    client.connect_async(settings["host"], settings["port"], keepalive=60)
+    client.loop_start()
+    return True
+
 #Turn SIGTERM (what the add-on sends to stop an effect) into a normal exit, so the
 #LEDs are handed back to WLED on the way out
 def _exitOnTerminate(signum, frame):
